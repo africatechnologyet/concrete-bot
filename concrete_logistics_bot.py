@@ -200,6 +200,21 @@ def get_jobs(status=None):
 def get_job(jid):
     return db("SELECT * FROM jobs WHERE id=%s", (jid,), one=True)
 
+def make_unique_job_name(base):
+    """Return (name, renamed). If a job with this name already exists (ignoring
+    case), append today's date (Addis Ababa time), then a counter if still taken."""
+    base = " ".join(base.split())
+    def taken(n):
+        return db("SELECT 1 FROM jobs WHERE LOWER(name)=LOWER(%s) LIMIT 1", (n,), one=True) is not None
+    if not taken(base):
+        return base, False
+    today = (datetime.utcnow() + timedelta(hours=3)).date().isoformat()
+    candidate, n = f"{base} {today}", 2
+    while taken(candidate):
+        candidate = f"{base} {today} ({n})"
+        n += 1
+    return candidate, True
+
 def add_job(name):
     db("INSERT INTO jobs (name, status, created_at) VALUES (%s, 'active', NOW())", (name,))
     cdel("jobs_active","jobs_None")
@@ -534,9 +549,12 @@ async def conv_job_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     return ASK_NEW_JOB_NAME
 
 async def conv_job_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    name=update.message.text.strip()
+    typed=update.message.text.strip()
+    name, renamed = make_unique_job_name(typed)
     add_job(name)
-    await update.message.reply_text(f"✅ *Job '{name}' added!*",parse_mode="Markdown",
+    note = (f"\n\nA job named '{typed}' already exists, so this one was saved as '{name}'."
+            if renamed else "")
+    await update.message.reply_text(f"✅ *Job '{name}' added!*{note}",parse_mode="Markdown",
         reply_markup=InlineKeyboardMarkup([
             [InlineKeyboardButton("🆕 Add Another",callback_data="add_job")],
             [InlineKeyboardButton("🏠 Main Menu",callback_data="back_main")]]))
