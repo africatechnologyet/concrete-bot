@@ -1,4 +1,4 @@
-python-telegram-bot[webhooks]==21.9
+python-telegram-bot==21.9
 psycopg2-binary
 openpyxl
 reportlab==4.1.0
